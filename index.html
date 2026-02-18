@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>InvestorHub // Doctrine Series</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: #111; overflow: hidden; font-family: Arial, sans-serif; }
+#player { width: 100%; height: 100vh; display: flex; flex-direction: column; }
+#stage-wrap { flex: 1; display: flex; align-items: center; justify-content: center; background: #0a0a0a; overflow: hidden; cursor: pointer; }
+#stage { position: relative; background: #000; }
+#main-svg { display: block; width: 100%; height: 100%; }
+#caption { position: absolute; bottom: 5%; left: 50%; transform: translateX(-50%); width: 85%; text-align: center; pointer-events: none; }
+#cap-inner { display: inline-block; background: rgba(8,8,8,0.88); color: #fff; font-size: clamp(11px,1.8vw,17px); font-weight: 600; padding: 6px 16px; border-radius: 4px; line-height: 1.5; letter-spacing: 0.1px; }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity 0.06s; }
+#scene-card { position: absolute; inset: 0; background: rgba(0,0,0,0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+#sc-num { font-size: clamp(9px,1.2vw,12px); letter-spacing: 8px; color: #f0c040; font-family: 'Courier New',monospace; text-transform: uppercase; margin-bottom: 10px; }
+#sc-title { font-size: clamp(14px,2.4vw,24px); color: white; letter-spacing: 2px; text-transform: uppercase; text-align: center; padding: 0 40px; font-weight: 900; font-family: Arial, sans-serif; }
+#controls { height: 54px; background: #080808; border-top: 1px solid #181818; flex-shrink: 0; display: flex; flex-direction: column; }
+#progress { height: 5px; background: #1a1a1a; cursor: pointer; }
+#prog-fill { height: 100%; background: #e00; width: 0%; pointer-events: none; transition: width 0.15s linear; }
+#bot { flex: 1; display: flex; align-items: center; padding: 0 8px; gap: 4px; overflow-x: auto; }
+#bot::-webkit-scrollbar { display: none; }
+#pp { background: none; border: none; color: white; font-size: 16px; cursor: pointer; padding: 2px 8px 2px 0; flex-shrink: 0; }
+.sb { font-size: 8px; letter-spacing: 1px; padding: 4px 7px; border: 1px solid #1e1e1e; background: transparent; color: #555; cursor: pointer; text-transform: uppercase; font-family: 'Courier New',monospace; border-radius: 2px; white-space: nowrap; flex-shrink: 0; }
+.sb:hover { border-color: #e00; color: #aaa; }
+.sb.active { background: #e00; border-color: #e00; color: #fff; }
+</style>
+</head>
+<body>
+<div id="player">
+  <div id="stage-wrap" onclick="clickStage()">
+    <div id="stage">
+      <svg id="main-svg" viewBox="0 0 960 540" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="softshadow"><feDropShadow dx="0" dy="3" stdDeviation="6" flood-opacity="0.5"/></filter>
+          <filter id="glow"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          <marker id="arr" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="#666"/></marker>
+        </defs>
+        <g id="sc-root"></g>
+      </svg>
+      <div id="caption"><span id="cap-inner"></span></div>
+      <div id="flash"></div>
+      <div id="scene-card"><div id="sc-num"></div><div id="sc-title"></div></div>
+    </div>
+  </div>
+  <div id="controls">
+    <div id="progress" onclick="seekProg(event)"><div id="prog-fill"></div></div>
+    <div id="bot"><button id="pp" onclick="togglePlay();event.stopPropagation()">⏸</button></div>
+  </div>
+</div>
+<script>
+// ─────────────────────────────────────────────────────────────────
+// AUTHENTIC WOJAK BUILDER
+// The real Wojak look: bald/minimal hair, big dark eyes, signature
+// front-facing nose, simple line mouth, MS-Paint flat style
+// ─────────────────────────────────────────────────────────────────
+function W(cx, cy, sc, cfg) {
+  cfg = cfg || {};
+  var ex = cfg.ex || 'neutral';
+  var outfit = cfg.outfit || 'none';
+  var variant = cfg.variant || 'normal';
+  var lbl = cfg.lbl || '';
+  var face = variant === 'chad' ? '#e8d0a0' : '#e4ce9e';
+  var outline = '#0f0f0f';
+  var s = '';
+  var x = function(v){ return (cx + v*sc).toFixed(1); };
+  var y = function(v){ return (cy + v*sc).toFixed(1); };
+
+  // ── BODY / OUTFIT ──
+  if (outfit === 'suit') {
+    var suitCol = variant === 'chad' ? '#0a1828' : '#191a22';
+    s += '<rect x="'+x(-54)+'" y="'+y(68)+'" width="'+(108*sc)+'" height="'+(90*sc)+'" rx="'+(5*sc)+'" fill="'+suitCol+'" stroke="'+outline+'" stroke-width="1.5"/>';
+    // White shirt strip
+    s += '<polygon points="'+x(-10)+','+y(68)+' '+x(10)+','+y(68)+' '+x(7)+','+y(130)+' '+x(0)+','+y(140)+' '+x(-7)+','+y(130)+'" fill="white"/>';
+    // Lapels
+    s += '<polygon points="'+x(-54)+','+y(68)+' '+x(-10)+','+y(68)+' '+x(-7)+','+y(130)+' '+x(-54)+','+y(110)+'" fill="'+(variant==='chad'?'#0f2040':'#111420')+'"/>';
+    s += '<polygon points="'+x(54)+','+y(68)+' '+x(10)+','+y(68)+' '+x(7)+','+y(130)+' '+x(54)+','+y(110)+'" fill="'+(variant==='chad'?'#0f2040':'#111420')+'"/>';
+    // Tie
+    s += '<polygon points="'+x(-5)+','+y(72)+' '+x(5)+','+y(72)+' '+x(7)+','+y(118)+' '+x(0)+','+y(126)+' '+x(-7)+','+y(118)+'" fill="'+(variant==='chad'?'#003388':'#880000')+'"/>';
+  } else if (outfit === 'casual') {
+    s += '<rect x="'+x(-50)+'" y="'+y(68)+'" width="'+(100*sc)+'" height="'+(80*sc)+'" rx="'+(5*sc)+'" fill="#1e2c18" stroke="'+outline+'" stroke-width="1.5"/>';
+  } else if (outfit === 'sweater') {
+    s += '<rect x="'+x(-52)+'" y="'+y(68)+'" width="'+(104*sc)+'" height="'+(82*sc)+'" rx="'+(5*sc)+'" fill="#2a1a00" stroke="'+outline+'" stroke-width="1.5"/>';
+    s += '<rect x="'+x(-52)+'" y="'+y(68)+'" width="'+(104*sc)+'" height="'+(18*sc)+'" rx="0" fill="#3a2800" stroke="none"/>';
+  } else if (outfit === 'boxer') {
+    s += '<rect x="'+x(-44)+'" y="'+y(68)+'" width="'+(88*sc)+'" height="'+(40*sc)+'" rx="'+(3*sc)+'" fill="#7a0000" stroke="'+outline+'" stroke-width="1.5"/>';
+    s += '<rect x="'+x(-52)+'" y="'+y(106)+'" width="'+(104*sc)+'" height="'+(45*sc)+'" rx="'+(4*sc)+'" fill="#cc1111" stroke="'+outline+'" stroke-width="1.5"/>';
+    s += '<line x1="'+x(0)+'" y1="'+y(106)+'" x2="'+x(0)+'" y2="'+y(151)+'" stroke="'+outline+'" stroke-width="1"/>';
+    // Gloves
+    s += '<ellipse cx="'+x(-74)+'" cy="'+y(96)+'" rx="'+(20*sc)+'" ry="'+(15*sc)+'" fill="#880000" stroke="'+outline+'" stroke-width="1.5"/>';
+    s += '<ellipse cx="'+x(74)+'" cy="'+y(96)+'" rx="'+(20*sc)+'" ry="'+(15*sc)+'" fill="#880000" stroke="'+outline+'" stroke-width="1.5"/>';
+    s += '<path d="M'+x(-90)+','+y(90)+' Q'+x(-76)+','+y(82)+' '+x(-60)+','+y(92)+'" fill="none" stroke="#c08040" stroke-width="'+(1.5*sc)+'" stroke-linecap="round"/>';
+    s += '<path d="M'+x(60)+','+y(92)+' Q'+x(76)+','+y(82)+' '+x(90)+','+y(90)+'" fill="none" stroke="#c08040" stroke-width="'+(1.5*sc)+'" stroke-linecap="round"/>';
+  }
+
+  // ── HEAD ──
+  if (variant === 'chad') {
+    // Wider jaw, stronger chin
+    s += '<path d="M'+x(-68)+','+y(-56)+' Q'+x(-80)+','+y(-18)+' '+x(-74)+','+y(26)+' Q'+x(-56)+','+y(70)+' '+x(0)+','+y(74)+' Q'+x(56)+','+y(70)+' '+x(74)+','+y(26)+' Q'+x(80)+','+y(-18)+' '+x(68)+','+y(-56)+' Q'+x(0)+','+y(-80)+' Z" fill="'+face+'" stroke="'+outline+'" stroke-width="2"/>';
+  } else if (variant === 'female') {
+    s += '<ellipse cx="'+x(0)+'" cy="'+y(0)+'" rx="'+(54*sc)+'" ry="'+(64*sc)+'" fill="'+face+'" stroke="'+outline+'" stroke-width="2"/>';
+    // Long hair
+    s += '<rect x="'+x(-70)+'" y="'+y(-52)+'" width="'+(16*sc)+'" height="'+(112*sc)+'" rx="'+(8*sc)+'" fill="#3a1e08" stroke="'+outline+'" stroke-width="1"/>';
+    s += '<rect x="'+x(54)+'" y="'+y(-52)+'" width="'+(16*sc)+'" height="'+(112*sc)+'" rx="'+(8*sc)+'" fill="#3a1e08" stroke="'+outline+'" stroke-width="1"/>';
+    s += '<path d="M'+x(-56)+','+y(-46)+' Q'+x(-60)+','+y(-82)+' '+x(0)+','+y(-86)+' Q'+x(60)+','+y(-82)+' '+x(56)+','+y(-46)+'" fill="#3a1e08" stroke="'+outline+'" stroke-width="1.5"/>';
+  } else {
+    s += '<ellipse cx="'+x(0)+'" cy="'+y(0)+'" rx="'+(55*sc)+'" ry="'+(65*sc)+'" fill="'+face+'" stroke="'+outline+'" stroke-width="2"/>';
+    // Very slight stubble at crown — the classic almost-bald Wojak look
+    s += '<ellipse cx="'+x(0)+'" cy="'+y(-63)+'" rx="'+(48*sc)+'" ry="'+(10*sc)+'" fill="#1e1008" opacity="0.18"/>';
+  }
+
+  // ── EARS ──
+  if (variant !== 'female') {
+    var earc = variant==='chad'?'#d4b878':'#cfb068';
+    s += '<path d="M'+x(-55)+','+y(-10)+' Q'+x(-72)+','+y(10)+' '+x(-55)+','+y(28)+' Z" fill="'+earc+'" stroke="'+outline+'" stroke-width="1.5"/>';
+    s += '<path d="M'+x(55)+','+y(-10)+' Q'+x(72)+','+y(10)+' '+x(55)+','+y(28)+' Z" fill="'+earc+'" stroke="'+outline+'" stroke-width="1.5"/>';
+  }
+
+  // ── EYEBROWS ──
+  var brc = '#1a0e06';
+  var bw = (2.6*sc).toFixed(1);
+  if (ex === 'shock' || ex === 'horror') {
+    s += '<path d="M'+x(-42)+','+y(-44)+' Q'+x(-22)+','+y(-56)+' '+x(-5)+','+y(-46)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+    s += '<path d="M'+x(5)+','+y(-46)+' Q'+x(22)+','+y(-56)+' '+x(42)+','+y(-44)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+  } else if (ex === 'sad' || ex === 'cry') {
+    // Slant inward (classic sad Wojak)
+    s += '<path d="M'+x(-42)+','+y(-28)+' Q'+x(-22)+','+y(-40)+' '+x(-5)+','+y(-32)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+    s += '<path d="M'+x(5)+','+y(-32)+' Q'+x(22)+','+y(-40)+' '+x(42)+','+y(-28)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+  } else if (ex === 'smug') {
+    s += '<path d="M'+x(-40)+','+y(-30)+' Q'+x(-22)+','+y(-37)+' '+x(-5)+','+y(-31)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+    s += '<path d="M'+x(5)+','+y(-38)+' Q'+x(22)+','+y(-46)+' '+x(40)+','+y(-40)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+  } else if (variant === 'chad') {
+    s += '<path d="M'+x(-46)+','+y(-32)+' Q'+x(-24)+','+y(-40)+' '+x(-4)+','+y(-32)+'" fill="none" stroke="#0f0c06" stroke-width="'+(3.2*sc)+'" stroke-linecap="round"/>';
+    s += '<path d="M'+x(4)+','+y(-32)+' Q'+x(24)+','+y(-40)+' '+x(46)+','+y(-32)+'" fill="none" stroke="#0f0c06" stroke-width="'+(3.2*sc)+'" stroke-linecap="round"/>';
+  } else if (ex === 'sweat') {
+    // Slightly worried
+    s += '<path d="M'+x(-42)+','+y(-31)+' Q'+x(-22)+','+y(-40)+' '+x(-5)+','+y(-33)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+    s += '<path d="M'+x(5)+','+y(-33)+' Q'+x(22)+','+y(-40)+' '+x(42)+','+y(-31)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+  } else {
+    s += '<path d="M'+x(-42)+','+y(-32)+' Q'+x(-22)+','+y(-40)+' '+x(-5)+','+y(-33)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+    s += '<path d="M'+x(5)+','+y(-33)+' Q'+x(22)+','+y(-40)+' '+x(42)+','+y(-32)+'" fill="none" stroke="'+brc+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
+  }
+
+  // ── EYES ── (big dark circles - classic Wojak)
+  var ery = ex === 'shock' ? 17*sc : (ex === 'smug' ? 7*sc : 12.5*sc);
+  var erx = ex === 'shock' ? 15*sc : 12.5*sc;
+  var eyY = parseFloat(y(-20));
+  s += '<ellipse cx="'+x(-25)+'" cy="'+eyY+'" rx="'+erx+'" ry="'+ery+'" fill="#0c0c0c"/>';
+  s += '<ellipse cx="'+x(25)+'" cy="'+eyY+'" rx="'+erx+'" ry="'+ery+'" fill="#0c0c0c"/>';
+  // Tiny white highlight
+  s += '<ellipse cx="'+x(-19)+'" cy="'+y(-25)+'" rx="'+(4*sc)+'" ry="'+(3*sc)+'" fill="white" opacity="0.22"/>';
+  s += '<ellipse cx="'+x(31)+'" cy="'+y(-25)+'" rx="'+(4*sc)+'" ry="'+(3*sc)+'" fill="white" opacity="0.22"/>';
+  // Lid lines
+  s += '<path d="M'+x(-37)+','+y(-20)+' Q'+x(-25)+','+y(-'+(20+ery/sc)+')+' '+x(-13)+','+y(-20)+'" fill="none" stroke="'+outline+'" stroke-width="'+bw+'"/>';
+  s += '<path d="M'+x(13)+','+y(-20)+' Q'+x(25)+','+y(-'+(20+ery/sc)+')+' '+x(37)+','+y(-20)+'" fill="none" stroke="'+outline+'" stroke-width="'+bw+'"/>';
+  // Lower lid for smug
+  if (ex === 'smug') {
+    s += '<path d="M'+x(-37)+','+y(-16)+' Q'+x(-25)+','+y(-12)+' '+x(-13)+','+y(-16)+'" fill="none" stroke="'+outline+'" stroke-width="'+bw+'"/>';
+    s += '<path d="M'+x(13)+','+y(-16)+' Q'+x(25)+','+y(-12)+' '+x(37)+','+y(-16)+'" fill="none" stroke="'+outline+'" stroke-width="'+bw+'"/>';
+  }
+
+  // ── WOJAK NOSE ── (the iconic centrepiece - front-facing bumpy nose)
+  s += '<path d="M'+x(-4)+','+y(-6)+' Q'+x(-12)+','+y(10)+' '+x(-14)+','+y(28)+' Q'+x(-7)+','+y(38)+' '+x(0)+','+y(37)+' Q'+x(7)+','+y(38)+' '+x(14)+','+y(28)+' Q'+x(12)+','+y(10)+' '+x(4)+','+y(-6)+'" fill="#c4a660" stroke="'+outline+'" stroke-width="'+(1.6*sc)+'"/>';
+  // Nostrils
+  s += '<path d="M'+x(-14)+','+y(28)+' Q'+x(-20)+','+y(34)+' '+x(-16)+','+y(42)+'" fill="none" stroke="'+outline+'" stroke-width="'+(1.5*sc)+'" stroke-linecap="round"/>';
+  s += '<path d="M'+x(14)+','+y(28)+' Q'+x(20)+','+y(34)+' '+x(16)+','+y(42)+'" fill="none" stroke="'+outline+'" stroke-width="'+(1.5*sc)+'" stroke-linecap="round"/>';
+
+  // ── MOUTH ──
+  if (ex === 'shock') {
+    s += '<ellipse cx="'+x(0)+'" cy="'+y(52)+'" rx="'+(12*sc)+'" ry="'+(10*sc)+'" fill="#160808"/>';
+    s += '<ellipse cx="'+x(0)+'" cy="'+y(52)+'" rx="'+(12*sc)+'" ry="'+(10*sc)+'" fill="none" stroke="'+outline+'" stroke-width="'+(1.5*sc)+'"/>';
+  } else if (ex === 'cry') {
+    s += '<path d="M'+x(-22)+','+y(50)+' Q'+x(-8)+','+y(40)+' '+x(0)+','+y(42)+' Q'+x(8)+','+y(40)+' '+x(22)+','+y(50)+'" fill="#1a0606" stroke="'+outline+'" stroke-width="'+(2*sc)+'" stroke-linecap="round"/>';
+  } else if (ex === 'sad') {
+    s += '<path d="M'+x(-20)+','+y(50)+' Q'+x(0)+','+y(43)+' '+x(20)+','+y(50)+'" fill="none" stroke="'+outline+'" stroke-width="'+(2.2*sc)+'" stroke-linecap="round"/>';
+  } else if (ex === 'smug' || variant === 'chad') {
+    s += '<path d="M'+x(-14)+','+y(48)+' Q'+x(6)+','+y(45)+' '+x(22)+','+y(48)+'" fill="none" stroke="'+outline+'" stroke-width="'+(2.2*sc)+'" stroke-linecap="round"/>';
+  } else if (ex === 'sweat') {
+    s += '<path d="M'+x(-18)+','+y(48)+' Q'+x(0)+','+y(44)+' '+x(18)+','+y(48)+'" fill="none" stroke="'+outline+'" stroke-width="'+(2.2*sc)+'" stroke-linecap="round"/>';
+  } else {
+    s += '<path d="M'+x(-20)+','+y(48)+' Q'+x(0)+','+y(45)+' '+x(20)+','+y(48)+'" fill="none" stroke="'+outline+'" stroke-width="'+(2.2*sc)+'" stroke-linecap="round"/>';
+  }
+
+  // ── TEARS ──
+  if (ex === 'cry') {
+    s += '<path d="M'+x(-26)+','+y(-4)+' Q'+x(-36)+','+y(20)+' '+x(-28)+','+y(38)+'" fill="none" stroke="#80c0ff" stroke-width="'+(4.5*sc)+'"/>';
+    s += '<path d="M'+x(26)+','+y(-4)+' Q'+x(36)+','+y(20)+' '+x(28)+','+y(38)+'" fill="none" stroke="#80c0ff" stroke-width="'+(4.5*sc)+'"/>';
+    s += '<ellipse cx="'+x(-28)+'" cy="'+y(44)+'" rx="'+(8*sc)+'" ry="'+(9*sc)+'" fill="#80c0ff" opacity="0.88"/>';
+    s += '<ellipse cx="'+x(28)+'" cy="'+y(44)+'" rx="'+(8*sc)+'" ry="'+(9*sc)+'" fill="#80c0ff" opacity="0.88"/>';
+  }
+
+  // ── SWEAT ──
+  if (ex === 'sweat') {
+    s += '<ellipse cx="'+x(62)+'" cy="'+y(-30)+'" rx="'+(4*sc)+'" ry="'+(7*sc)+'" fill="#88ccff" opacity="0.9"/>';
+    s += '<ellipse cx="'+x(70)+'" cy="'+y(-10)+'" rx="'+(3*sc)+'" ry="'+(5.5*sc)+'" fill="#88ccff" opacity="0.8"/>';
+    s += '<ellipse cx="'+x(-65)+'" cy="'+y(-18)+'" rx="'+(3*sc)+'" ry="'+(5*sc)+'" fill="#88ccff" opacity="0.75"/>';
+    // Stress lines
+    s += '<path d="M'+x(-32)+','+y(-50)+' Q'+x(-14)+','+y(-55)+' '+x(4)+','+y(-52)+'" fill="none" stroke="#b89050" stroke-width="'+(1*sc)+'" opacity="0.4"/>';
+    s += '<path d="M'+x(-28)+','+y(-44)+' Q'+x(-10)+','+y(-49)+' '+x(8)+','+y(-46)+'" fill="none" stroke="#b89050" stroke-width="'+(1*sc)+'" opacity="0.3"/>';
+  }
+
+  // ── LABEL ──
+  if (lbl) {
+    var lblY = (outfit !== 'none') ? parseFloat(y(148)) : parseFloat(y(92));
+    s += '<text x="'+x(0)+'" y="'+lblY+'" text-anchor="middle" font-family="Courier New,monospace" font-size="'+(9*sc)+'" fill="#555" letter-spacing="2" font-weight="700">'+lbl+'</text>';
+  }
+
+  return s;
+}
+
+// ── SPEECH BUBBLE ──
+function bub(x, y, w, h, txt, tail, tx, bg) {
+  tail = tail||'down'; bg = bg||'white'; tx = tx !== undefined ? tx : x+w/2;
+  var fc = '#0f0f0f';
+  var s = '';
+  if (tail==='down') {
+    s += '<polygon points="'+(tx-9)+','+(y+h)+' '+(tx+9)+','+(y+h)+' '+tx+','+(y+h+17)+'" fill="'+bg+'" stroke="#0f0f0f" stroke-width="1.5" stroke-linejoin="round"/>';
+  } else if (tail==='left') {
+    s += '<polygon points="'+x+','+(y+h/2-8)+' '+x+','+(y+h/2+8)+' '+(x-16)+','+(y+h/2)+'" fill="'+bg+'" stroke="#0f0f0f" stroke-width="1.5" stroke-linejoin="round"/>';
+  } else if (tail==='right') {
+    s += '<polygon points="'+(x+w)+','+(y+h/2-8)+' '+(x+w)+','+(y+h/2+8)+' '+(x+w+16)+','+(y+h/2)+'" fill="'+bg+'" stroke="#0f0f0f" stroke-width="1.5" stroke-linejoin="round"/>';
+  } else if (tail==='up') {
+    s += '<polygon points="'+(tx-9)+','+y+' '+(tx+9)+','+y+' '+tx+','+(y-17)+'" fill="'+bg+'" stroke="#0f0f0f" stroke-width="1.5" stroke-linejoin="round"/>';
+  }
+  s += '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="9" fill="'+bg+'" stroke="#0f0f0f" stroke-width="1.5"/>';
+  var cpl = Math.floor((w-20)/7.4);
+  var words = txt.split(' '), lines = [], cur = '';
+  words.forEach(function(w2){
+    var t = cur ? cur+' '+w2 : w2;
+    if (t.length > cpl && cur) { lines.push(cur); cur = w2; } else { cur = t; }
+  });
+  if (cur) lines.push(cur);
+  var lh = 15.5, tot = lines.length*lh, sy = y+(h-tot)/2+12;
+  lines.forEach(function(ln,i){ s += '<text x="'+(x+w/2)+'" y="'+(sy+i*lh)+'" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" fill="'+fc+'" font-weight="700">'+esc(ln)+'</text>'; });
+  return s;
+}
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function bg1(c){ return '<rect x="0" y="0" width="960" height="540" fill="'+c+'"/>'; }
+function gbg(c1,c2,dir){ dir=dir||'y'; return '<defs><linearGradient id="gbg" x1="0%" y1="0%" x2="'+(dir==='x'?'100%':'0%')+'" y2="'+(dir==='y'?'100%':'0%')+'"><stop offset="0%" stop-color="'+c1+'"/><stop offset="100%" stop-color="'+c2+'"/></linearGradient></defs><rect x="0" y="0" width="960" height="540" fill="url(#gbg)"/>'; }
+function T(x,y,t,sz,col,anch,wt,fam){ anch=anch||'middle'; wt=wt||'normal'; fam=fam||'Arial,sans-serif'; return '<text x="'+x+'" y="'+y+'" text-anchor="'+anch+'" font-family="'+fam+'" font-size="'+sz+'" fill="'+col+'" font-weight="'+wt+'">'+esc(t)+'</text>'; }
+function R(x,y,w,h,f,str,sw,rx){ str=str||'none'; sw=sw||1; rx=rx||0; return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'" fill="'+f+'" stroke="'+str+'" stroke-width="'+sw+'"/>'; }
+function hr(y,c,op){ c=c||'#2a2a2a'; op=op||1; return '<line x1="60" y1="'+y+'" x2="900" y2="'+y+'" stroke="'+c+'" stroke-width="1" opacity="'+op+'"/>'; }
+function crowd(n){ var s=''; for(var i=0;i<n;i++){ var cx=40+(i%19)*50+(Math.floor(i/19)%2*25), cy=40+Math.floor(i/19)*72; s+='<ellipse cx="'+cx+'" cy="'+cy+'" rx="19" ry="22" fill="#2e2e2e" stroke="#1a1a1a" stroke-width="0.8"/>'; s+='<ellipse cx="'+(cx-6)+'" cy="'+(cy-5)+'" rx="4" ry="4.5" fill="#1a1a1a"/>'; s+='<ellipse cx="'+(cx+6)+'" cy="'+(cy-5)+'" rx="4" ry="4.5" fill="#1a1a1a"/>'; s+='<path d="M'+(cx-5)+','+(cy+7)+' Q'+cx+','+(cy+4)+' '+(cx+5)+','+(cy+7)+'" fill="none" stroke="#1a1a1a" stroke-width="1.2"/>'; } return s; }
+
+// ─────────────────────────────────────────────────────────────────
+// SCENES
+// ─────────────────────────────────────────────────────────────────
+var SCENES = [
+
+// SCENE 1 — What Does InvestorHub Do?
+{ n:'SCENE 01', title:'WHAT DOES INVESTORHUB ACTUALLY DO?', frames:[
+  { d:3800, cap:'Every CEO has 20 institutional investors they know personally. Roadshows. One-on-ones. Phone calls at 2am.',
+    svg:function(){ var s=gbg('#0a1020','#050810');
+      s+=R(310,370,220,18,'#141c2e','#0a1428',1,3);
+      s+=R(320,305,200,70,'#0c1828','#1a3060',1,3);
+      s+=R(330,312,180,104,'#0820508','none',0,2);
+      for(var i=0;i<5;i++){ s+='<line x1="336" y1="'+(326+i*18)+'" x2="504" y2="'+(326+i*18)+'" stroke="#1a4080" stroke-width="0.7" opacity="0.5"/>'; }
+      s+='<line x1="370" y1="314" x2="370" y2="415" stroke="#1a4080" stroke-width="0.7" opacity="0.5"/>';
+      s+='<line x1="430" y1="314" x2="430" y2="415" stroke="#1a4080" stroke-width="0.7" opacity="0.5"/>';
+      s+=T(415,330,'TOP 20',8,'#2a6090','middle','700','Courier New');
+      s+=T(350,346,'✓ BlackRock',7,'#2a5080','start','','Courier New');
+      s+=T(350,360,'✓ Vanguard',7,'#2a5080','start','','Courier New');
+      s+=T(350,374,'✓ Fidelity',7,'#2a5080','start','','Courier New');
+      s+=T(350,388,'... 17 more',7,'#1e3a60','start','','Courier New');
+      s+=W(415,260,1.4,{ex:'neutral',outfit:'suit',lbl:'CEO'});
+      s+=R(630,60,280,420,'#07080e','#0d0e18',1,6);
+      s+=T(770,115,'THE OTHER',14,'#2a2a38','middle','700','Arial');
+      s+=T(770,170,'10,000',62,'#141420','middle','900','Arial Black');
+      s+=T(770,225,'shareholders',14,'#1e1e2a','middle','','Arial');
+      s+=T(770,272,'Company has ZERO way',12,'#181820','middle','','Arial');
+      s+=T(770,294,'to reach them.',12,'#181820','middle','','Arial');
+      return s; }},
+  { d:3500, cap:'"I know my top 20 institutions perfectly. The other 10,000? I have absolutely no idea who they are."',
+    svg:function(){ var s=gbg('#0a1020','#050810');
+      s+=R(310,370,220,18,'#141c2e','#0a1428',1,3);
+      s+=R(320,305,200,70,'#0c1828','#1a3060',1,3);
+      s+=W(415,265,1.5,{ex:'shock',outfit:'suit',lbl:'CEO'});
+      s+=bub(440,80,310,80,'"I know my top 20. The other 10,000? Who ARE they?!"','down',530,'white');
+      return s; }},
+  { d:3200, cap:'The Institutional Chad gets the VIP treatment: roadshows, one-on-ones, discounted placements.',
+    svg:function(){ var s=gbg('#06100e','#030806');
+      s+=R(180,40,600,460,'#081420','#102840',2,8);
+      s+=R(180,40,600,38,'#0c2040',0,0,0);
+      s+='<circle cx="206" cy="59" r="8" fill="#e03030"/>';
+      s+='<circle cx="228" cy="59" r="8" fill="#e0b030"/>';
+      s+='<circle cx="250" cy="59" r="8" fill="#20c040"/>';
+      s+=T(480,62,'📹 ZOOM — INSTITUTIONAL CHAD',10,'#3a80c0','middle','700','Courier New');
+      s+=W(480,255,1.9,{ex:'smug',outfit:'suit',variant:'chad',lbl:'INST. CHAD'});
+      s+=bub(300,360,360,58,'"We\'ll take the 15% discount placement. As always."','up',480,'#fffde8');
+      return s; }},
+  { d:3600, cap:'And the 10,000 retail investors — who drive up to 80% of daily volume — get nothing. Absolutely nothing.',
+    svg:function(){ var s=bg1('#060606');
+      s+=crowd(90);
+      s+=R(0,0,960,540,'rgba(0,0,0,0.65)','none');
+      s+=T(480,170,'10,000 RETAIL INVESTORS',40,'#444','middle','900','Arial Black');
+      s+=T(480,222,'Drive up to 80% of daily trading volume.',18,'#3a3a3a','middle','600','Arial');
+      s+=hr(252,'#282828');
+      s+=T(480,290,'What do they receive from the company?',14,'#303030','middle','','Arial');
+      s+=T(480,332,'Dense PDF announcements. Posted to the exchange.',14,'#2a2a2a','middle','','Arial');
+      s+=T(480,370,'That\'s it.',20,'#222','middle','800','Arial Black');
+      return s; }},
+  { d:4200, cap:'"InvestorHub is the direct communication and engagement layer between listed companies and their ENTIRE shareholder base — not just the top 20."',
+    svg:function(){ var s=gbg('#020812','#010408');
+      s+='<ellipse cx="480" cy="260" rx="380" ry="230" fill="#001a80" opacity="0.08"/>';
+      s+=T(480,84,'INVESTORHUB',66,'#1a50ee','middle','900','Arial Black');
+      s+=hr(102,'#0c1e50');
+      s+=T(480,145,'→  Branded Investor Hub',15,'#6a9aee','middle','600','Courier New');
+      s+=T(480,178,'→  Registry-Integrated Communications',15,'#6a9aee','middle','600','Courier New');
+      s+=T(480,211,'→  Shareholder Analytics & Intelligence',15,'#6a9aee','middle','600','Courier New');
+      s+=T(480,244,'→  Capital Raise Tools',15,'#6a9aee','middle','600','Courier New');
+      s+=hr(270,'#0c1e50');
+      s+=T(480,318,'Not just the top 20.',26,'white','middle','700','Arial');
+      s+=T(480,366,'Every. Single. Shareholder.',38,'#f0c040','middle','900','Arial Black');
+      return s; }}
+]},
+
+// SCENE 2 — Capital Markets Broken
+{ n:'SCENE 02', title:'WHY CAPITAL MARKETS ARE STRUCTURALLY BROKEN', frames:[
+  { d:3800, cap:'The problem: companies raise money through institutional placements. Brokers take 4–8%. Retail gets excluded and diluted.',
+    svg:function(){ var s=gbg('#120808','#070404');
+      s+=R(280,380,80,100,'#1a1006',0,0,0);
+      s+=R(310,380,80,100,'#1a1006',0,0,0);
+      var slices=''; for(var i=0;i<10;i++){ var a1=i/10*Math.PI*2-Math.PI/2, a2=(i+1)/10*Math.PI*2-Math.PI/2, r=125; var x1=(480+Math.cos(a1)*r).toFixed(1),y1=(235+Math.sin(a1)*r).toFixed(1),x2=(480+Math.cos(a2)*r).toFixed(1),y2=(235+Math.sin(a2)*r).toFixed(1); slices+='<path d="M480,235 L'+x1+','+y1+' A'+r+','+r+' 0 0,1 '+x2+','+y2+' Z" fill="'+(i<3?'#f0c040':'#b86010')+'" stroke="#440a00" stroke-width="1.8"/>'; }
+      s+=slices;
+      s+=T(480,243,'🍕',36,'white','middle');
+      s+=W(195,295,1.15,{ex:'smug',outfit:'suit',variant:'chad',lbl:'CHAD'});
+      s+=bub(50,135,210,60,'"Discounted. As usual."','right',null,'#fffde8');
+      s+='<line x1="282" y1="288" x2="360" y2="248" stroke="#f0c040" stroke-width="1.5" stroke-dasharray="5,3"/>';
+      s+=W(760,310,0.95,{ex:'cry',outfit:'casual',lbl:'RETAIL'});
+      s+=bub(640,140,200,58,'"I didn\'t even get the offer..."','down',760,'white');
+      s+=R(406,58,148,40,'#1a0606','#550010',1.5,5);
+      s+=T(480,74,'BROKER FEE',9,'#dd3030','middle','700','Courier New');
+      s+=T(480,93,'4–8% EVERY RAISE',14,'#dd3030','middle','800','Courier New');
+      return s; }},
+  { d:4000, cap:'For SPPs to work, shareholders must know, understand, and act. Most companies only post dense announcements. Participation collapses.',
+    svg:function(){ var s=gbg('#120808','#070404');
+      s+=T(480,46,'SPP FAILURE — CASE STUDY',13,'#7a5050','middle','700','Courier New');
+      s+=hr(60,'#280e0e');
+      s+=T(96,100,'SPP TARGET',9,'#555','start','700','Courier New');
+      s+=R(96,108,768,38,'#0c1e40','#1a3a80',1,3);
+      s+=R(98,110,764,34,'#112050',0,0,3);
+      s+=T(480,133,'£ 5,000,000',17,'#4880e0','middle','700','Courier New');
+      s+=T(96,178,'ACTUALLY RAISED',9,'#555','start','700','Courier New');
+      s+=R(96,186,768,38,'#1a0606','#400808',1,3);
+      s+=R(98,188,183,34,'#cc1818',0,0,3);
+      s+=T(190,210,'£1.2M',12,'white','middle','800','Courier New');
+      s+=T(560,210,'24% participation',11,'#442020','middle','','Courier New');
+      s+='<line x1="283" y1="250" x2="864" y2="250" stroke="#550000" stroke-width="1" stroke-dasharray="5,3"/>';
+      s+=T(574,268,'↑  £3.8M left on the table','15','#aa1818','middle','700','Arial');
+      s+=hr(296,'#1e0808');
+      s+=T(480,330,'Forced back to broker → 6% fee → Dilution → Trust erodes.',13,'#6a3030','middle','','Arial');
+      s+=T(480,360,'Retail shareholders diluted without being invited.',12,'#503030','middle','','Arial');
+      s+=hr(388,'#1e0808');
+      s+=T(480,422,'RETAIL DRIVES THE VOLUME.',21,'#bb2828','middle','900','Arial Black');
+      s+=T(480,460,'RETAIL GETS NO COMMUNICATION.',21,'#f0c040','middle','900','Arial Black');
+      s+=T(480,494,'That mismatch is the structural flaw.',13,'#7a5030','middle','','Arial');
+      return s; }}
+]},
+
+// SCENE 3 — CFO Consequence
+{ n:'SCENE 03', title:'CFO-LEVEL CONSEQUENCE', frames:[
+  { d:3400, cap:'Failed SPP. Broker dependency. 6% fee. Share price dropping. The board is staring at the CFO.',
+    svg:function(){ var s=gbg('#0c0c08','#050503');
+      s+='<ellipse cx="480" cy="435" rx="410" ry="62" fill="#141208" stroke="#1a1806" stroke-width="2"/>';
+      s+=R(565,45,310,222,'#080c18','#141830',1.5,5);
+      s+=T(720,72,'Q3 CAPITAL RAISE',11,'#3a60b0','middle','700','Courier New');
+      s+=T(720,90,'POST-MORTEM',11,'#3a60b0','middle','700','Courier New');
+      s+=hr(102,'#141830');
+      [['SPP Result','FAILED ✗','#e03030'],['Broker Dependency','HIGH ✗','#e03030'],['Broker Fee','6% — £360k','#f0c040'],['Share Price','↓ 18%','#e03030'],['Shareholder Trust','ERODED ✗','#e03030']].forEach(function(r,i){
+        s+=T(574,124+i*22,r[0],9,'#aaa','start','','Courier New');
+        s+=T(868,124+i*22,r[1],9,r[2],'end','700','Courier New');
+        if(i<4) s+='<line x1="572" y1="'+(132+i*22)+'" x2="866" y2="'+(132+i*22)+'" stroke="#141428" stroke-width="0.6"/>';
+      });
+      s+=W(285,295,1.72,{ex:'sweat',outfit:'suit',lbl:'CFO'});
+      return s; }},
+  { d:3800, cap:'"Why did we just pay £600,000 in broker fees when we have 10,000 shareholders already?!" The CFO has no answer.',
+    svg:function(){ var s=gbg('#0c0c08','#050503');
+      s+='<ellipse cx="480" cy="435" rx="410" ry="62" fill="#141208" stroke="#1a1806" stroke-width="2"/>';
+      s+=W(155,300,1.28,{ex:'shock',outfit:'suit',lbl:'BOARD'});
+      s+=bub(220,108,264,74,'"Why did we pay £600,000 in broker fees?!"','down',285,'white');
+      s+='<line x1="292" y1="300" x2="420" y2="300" stroke="#444" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arr)"/>';
+      s+=W(620,285,1.78,{ex:'sweat',outfit:'suit',lbl:'CFO'});
+      return s; }},
+  { d:3800, cap:'"InvestorHub reduces broker dependency by activating existing shareholder demand." Cost of capital. Career risk. Burn it in.',
+    svg:function(){ var s=gbg('#030a06','#010402');
+      s+='<ellipse cx="480" cy="260" rx="340" ry="200" fill="#002808" opacity="0.3"/>';
+      s+=T(480,78,'THE ANCHOR LINE','12','#28b050','middle','700','Courier New');
+      s+=hr(94,'#0a2010');
+      s+=T(480,166,'"InvestorHub reduces','28','white','middle','700','Arial');
+      s+=T(480,210,'broker dependency','28','white','middle','700','Arial');
+      s+=T(480,254,'by activating existing','28','white','middle','700','Arial');
+      s+=T(480,298,'shareholder demand."','32','#f0c040','middle','900','Arial Black');
+      s+=hr(328,'#0a2010');
+      s+=T(480,370,'This is cost of capital. This is career risk.','14','#3a7050','middle','','Arial');
+      s+=T(480,400,'Not a nice-to-have. A consequence.','13','#2a5038','middle','700','Arial');
+      return s; }}
+]},
+
+// SCENE 4 — Why UK Why Now
+{ n:'SCENE 04', title:'WHY UK? WHY NOW?', frames:[
+  { d:3400, cap:'AIM has 700+ small-cap companies that mirror InvestorHub\'s proven ASX client base. Zero D2I competitors. An empty market.',
+    svg:function(){ var s=gbg('#040a1a','#020508');
+      s+=R(300,65,360,215,'#00247D',0,0,4);
+      s+='<line x1="300" y1="65" x2="660" y2="280" stroke="white" stroke-width="25"/>'; s+='<line x1="660" y1="65" x2="300" y2="280" stroke="white" stroke-width="25"/>'; s+='<line x1="300" y1="65" x2="660" y2="280" stroke="#CF142B" stroke-width="14"/>'; s+='<line x1="660" y1="65" x2="300" y2="280" stroke="#CF142B" stroke-width="14"/>'; s+='<line x1="480" y1="65" x2="480" y2="280" stroke="white" stroke-width="40"/>'; s+='<line x1="300" y1="172" x2="660" y2="172" stroke="white" stroke-width="40"/>'; s+='<line x1="480" y1="65" x2="480" y2="280" stroke="#CF142B" stroke-width="24"/>'; s+='<line x1="300" y1="172" x2="660" y2="172" stroke="#CF142B" stroke-width="24"/>';
+      s+=hr(310,'#1a2a50');
+      s+=T(480,350,'AIM MARKET: 700+ companies',16,'#4a90e2','middle','700','Courier New');
+      s+=T(480,376,'Mirrors proven ASX client profile',12,'#2a5080','middle','','Courier New');
+      s+=T(480,420,'UK D2I Competitors:',15,'#666','middle','','Arial');
+      s+=T(480,468,'ZERO',58,'#e02020','middle','900','Arial Black');
+      s+=T(480,500,'Empty category. InvestorHub is creating it.',11,'#333','middle','','Arial');
+      return s; }},
+  { d:4200, cap:'Regulation is manufacturing demand. The prospectus threshold just moved from 20% to 75%. Companies can now raise 4× more without the legal cost.',
+    svg:function(){ var s=gbg('#040a1a','#020508');
+      s+=T(480,42,'UK REGULATORY TAILWINDS','13','#4080e0','middle','700','Courier New');
+      s+=hr(56,'#0c1840');
+      [['FCA LISTING RULES','Jul 2024','Simplified. Single tier.\nMore listings = more IH clients.','#4a90e2','#0a1e40'],
+       ['★ POATRs','Jan 2026','Prospectus: 20% → 75%\nRaises 4× bigger, no legal cost.','#f0c040','#201800'],
+       ['RETAIL PERIOD','Jan 2026','6 days → 3 days.\nNeed direct comms infrastructure.','#30c060','#081e10'],
+       ['ISA REFORMS','Ongoing','Trillions cash → equities.\nMore retail investors entering.','#e05030','#180808']].forEach(function(c,i){
+        var col=i%2, row=Math.floor(i/2), cx=94+col*482, cy=72+row*194;
+        s+=R(cx,cy,448,172,'#060e1e','#'+['1a3060','2a2010','0c2018','200808'][i],1,6);
+        s+=T(cx+224,cy+26,c[0],12,c[2],'middle','700','Courier New');
+        s+=T(cx+224,cy+44,c[1],10,'#555','middle','','Courier New');
+        s+='<line x1="'+(cx+18)+'" y1="'+(cy+56)+'" x2="'+(cx+430)+'" y2="'+(cy+56)+'" stroke="#121220" stroke-width="0.8"/>';
+        c[3].split('\n').forEach(function(ln,li){ s+=T(cx+224,cy+78+li*20,ln,11,'#999','middle','','Arial'); });
+      });
+      s+=hr(466,'#0c1840');
+      s+=T(480,496,'The market is coming to InvestorHub — not the other way around.',13,'#f0c040','middle','700','Arial');
+      return s; }}
+]},
+
+// SCENE 5 — Why You Without SaaS
+{ n:'SCENE 05', title:'WHY YOU WITHOUT SAAS EXPERIENCE?', frames:[
+  { d:3200, cap:'Emma: "You haven\'t worked in SaaS." The experience gap. Own it immediately. Don\'t flinch.',
+    svg:function(){ var s=gbg('#0d0d18','#050510');
+      s+=W(220,285,1.52,{ex:'neutral',outfit:'suit',variant:'female',lbl:'EMMA — TP'});
+      s+=bub(280,105,255,66,'"You haven\'t worked in SaaS."','down',330,'white');
+      s+=T(480,295,'VS',50,'#252530','middle','900','Arial Black');
+      s+=W(730,285,1.52,{ex:'neutral',outfit:'casual',lbl:'YOU'});
+      return s; }},
+  { d:3800, cap:'"I haven\'t worked in SaaS YET. But I understand how SaaS economics change the way you sell."',
+    svg:function(){ var s=gbg('#0d0d18','#050510');
+      s+=W(220,280,1.52,{ex:'neutral',outfit:'suit',variant:'female'});
+      s+=W(730,280,1.52,{ex:'smug',outfit:'casual'});
+      s+=bub(340,88,350,78,'"I haven\'t worked in SaaS YET. But I understand how it changes selling."','down',680,'#fffde8');
+      [['ARR / MRR','#0a1a0a','#1a5a20'],['Retention > Acquisition','#0a1a0a','#1a5a20'],['Land & Expand','#0a1a0a','#1a5a20'],['NRR','#0a1a0a','#1a5a20'],['LTV','#0a1a0a','#1a5a20'],['Churn = Enemy','#0a1a0a','#1a5a20'],['The Flywheel','#0a1a0a','#1a5a20'],['Bad-fit = worse than no customer','#0a1a0a','#1a5a20']].forEach(function(chip,i){
+        var col=i%4, row=Math.floor(i/4), cx=174+col*155, cy=388+row*42;
+        s+=R(cx,cy,148,30,'#0a1e0a','#1a5a1a',1,4);
+        s+=T(cx+74,cy+19,chip[0],10,'#28b040','middle','700','Courier New');
+      });
+      return s; }},
+  { d:4200, cap:'"My PT business was subscription-based. Signing was easy. Retention required real value. I learned that the hard way." — SaaS selling is about finding customers who compound, not just convert.',
+    svg:function(){ var s=gbg('#0d0d18','#050510');
+      s+=R(80,45,800,190,'#080e08','#1a2a14',1.5,6);
+      s+=T(480,76,'FLASHBACK — PT BUSINESS',11,'#2a6030','middle','700','Courier New');
+      s+=T(480,112,'Monthly recurring. 60-70% consultation to client conversion.',13,'#4a8050','middle','','Arial');
+      s+=T(480,140,'Signing was easy. Retention required REAL value.',14,'#60a060','middle','700','Arial');
+      s+=T(480,172,'"I learned that the hard way."',13,'#3a6040','middle','','Arial');
+      s+=hr(250,'#0a1a0a');
+      s+=W(480,370,1.78,{ex:'neutral',outfit:'casual',lbl:'YOU'});
+      s+=bub(540,246,290,68,'"SaaS selling: find customers who compound, not just convert."','up',600,'#fffde8');
+      return s; }}
+]},
+
+// SCENE 6 — Objection Gauntlet
+{ n:'SCENE 06', title:'THE OBJECTION GAUNTLET', frames:[
+  { d:2200, cap:'"Isn\'t this just marketing?" — Wrong framing entirely.',
+    svg:function(){ var s=gbg('#120010','#080006');
+      s+=T(480,55,'— OBJECTION GAUNTLET —',18,'#cc1040','middle','900','Arial Black');
+      s+=hr(74,'#2a0820');
+      s+=R(80,94,800,90,'#0e0008','#3a0820',1.5,6);
+      s+=T(480,130,'"Isn\'t this just marketing?"',20,'#ee2050','middle','700','Arial');
+      s+=W(200,350,1.52,{ex:'shock',outfit:'suit',variant:'chad',lbl:'PROSPECT'});
+      s+=W(720,350,1.52,{ex:'smug',outfit:'casual',lbl:'YOU'});
+      s+=bub(360,200,320,72,'"If it increases SPP participation and reduces broker fees — that\'s capital efficiency. Not marketing."','up',680,'#fffde8');
+      return s; }},
+  { d:2200, cap:'"Retail investors are small." — The most common misconception. Easy to destroy.',
+    svg:function(){ var s=gbg('#120010','#080006');
+      s+=T(480,55,'— OBJECTION GAUNTLET —',18,'#cc1040','middle','900','Arial Black');
+      s+=hr(74,'#2a0820');
+      s+=R(80,94,800,90,'#0e0008','#3a0820',1.5,6);
+      s+=T(480,130,'"Retail investors are small."',20,'#ee2050','middle','700','Arial');
+      s+=W(200,350,1.52,{ex:'neutral',outfit:'suit',variant:'chad',lbl:'PROSPECT'});
+      s+=W(720,350,1.52,{ex:'smug',outfit:'casual',lbl:'YOU'});
+      s+=bub(340,200,360,74,'"They drive up to 80% of daily trading volume. Influence without engagement is instability."','up',680,'#fffde8');
+      return s; }},
+  { d:2400, cap:'"Why not just improve the IR page?" — Static pages don\'t integrate with the registry.',
+    svg:function(){ var s=gbg('#120010','#080006');
+      s+=T(480,55,'— OBJECTION GAUNTLET —',18,'#cc1040','middle','900','Arial Black');
+      s+=hr(74,'#2a0820');
+      s+=R(80,94,800,90,'#0e0008','#3a0820',1.5,6);
+      s+=T(480,130,'"Why not just improve the IR page?"',20,'#ee2050','middle','700','Arial');
+      s+=W(200,350,1.52,{ex:'neutral',outfit:'suit',variant:'chad',lbl:'PROSPECT'});
+      s+=W(720,350,1.52,{ex:'smug',outfit:'casual',lbl:'YOU'});
+      s+=bub(330,194,360,80,'"A static IR page can\'t integrate with the registry, segment shareholders, or predict raise demand."','up',680,'#fffde8');
+      return s; }},
+  { d:2400, cap:'"Why not rely on brokers?" — Because 4–8% per raise compounds very fast.',
+    svg:function(){ var s=gbg('#120010','#080006');
+      s+=T(480,55,'— OBJECTION GAUNTLET —',18,'#cc1040','middle','900','Arial Black');
+      s+=hr(74,'#2a0820');
+      s+=R(80,94,800,90,'#0e0008','#3a0820',1.5,6);
+      s+=T(480,130,'"Why not rely on brokers?"',20,'#ee2050','middle','700','Arial');
+      s+=W(200,350,1.52,{ex:'neutral',outfit:'suit',variant:'chad',lbl:'PROSPECT'});
+      s+=W(720,350,1.52,{ex:'smug',outfit:'casual',lbl:'YOU'});
+      s+=bub(340,200,360,74,'"4–8% per raise compounds fast. InvestorHub builds internal demand instead of renting it."','up',680,'#fffde8');
+      return s; }},
+  { d:3400, cap:'"InvestorHub isn\'t replacing institutions. It\'s activating the 99% that institutions ignore."',
+    svg:function(){ var s=gbg('#040006','#020003');
+      s+='<ellipse cx="480" cy="260" rx="360" ry="220" fill="#220040" opacity="0.2"/>';
+      s+=T(480,100,'FINAL ANCHOR','11','#8030a0','middle','700','Courier New');
+      s+=hr(116,'#18003a');
+      s+=T(480,175,'"InvestorHub isn\'t','28','white','middle','700','Arial');
+      s+=T(480,218,'replacing institutions.','28','white','middle','700','Arial');
+      s+=T(480,261,'It\'s activating','30','#f0c040','middle','800','Arial');
+      s+=T(480,304,'the 99% that institutions ignore."','24','#f0c040','middle','800','Arial');
+      return s; }}
+]},
+
+// SCENE 7 — The Flywheel (EXTRA)
+{ n:'SCENE 07 ★', title:'THE COMPOUNDING FLYWHEEL', frames:[
+  { d:3200, cap:'The real power isn\'t any single module. It\'s how they compound. Each feeds data into the next. Don\'t list features — describe the flywheel.',
+    svg:function(){ var s=gbg('#020e08','#010604');
+      var mods=[['1','HUB','Investor Centre',480,138],['2','COMMS','Communications Hub',798,280],['3','INTEL','Intelligence Hub',480,422],['4','RAISE','Capital Raise Tools',162,280]];
+      // Orbit ring
+      s+='<circle cx="480" cy="280" r="170" fill="none" stroke="#0a2a18" stroke-width="1.5" stroke-dasharray="4,5"/>';
+      // Arrows between nodes
+      [[[480,170],[768,260]],[[768,300],[510,410]],[[450,410],[192,300]],[[192,260],[450,160]]].forEach(function(pts){
+        s+='<line x1="'+pts[0][0]+'" y1="'+pts[0][1]+'" x2="'+pts[1][0]+'" y2="'+pts[1][1]+'" stroke="#1a6030" stroke-width="1.8" marker-end="url(#arr)" opacity="0.7"/>';
+      });
+      mods.forEach(function(m){
+        s+='<circle cx="'+m[3]+'" cy="'+m[4]+'" r="62" fill="#060e08" stroke="#1a7030" stroke-width="1.8"/>';
+        s+=T(m[3],m[4]-10,m[1],14,'#22cc50','middle','900','Arial Black');
+        s+=T(m[3],m[4]+9,m[2],9,'#2a7040','middle','','Courier New');
+        s+=T(m[3],m[4]-26,m[0],11,'#1a5030','middle','700','Courier New');
+      });
+      // Centre
+      s+='<circle cx="480" cy="280" r="55" fill="#040a06" stroke="#28a040" stroke-width="2"/>';
+      s+=T(480,274,'INVESTOR',9,'#28a040','middle','700','Courier New');
+      s+=T(480,289,'HUB',9,'#28a040','middle','700','Courier New');
+      return s; }},
+  { d:4400, cap:'Hub builds engagement → Comms scales it → Intelligence shows what works → Capital Raise converts it. Success deepens trust. The whole cycle accelerates.',
+    svg:function(){ var s=gbg('#020e08','#010604');
+      s+=T(480,45,'HOW EACH MODULE FEEDS THE NEXT','13','#1e8040','middle','700','Courier New');
+      s+=hr(62,'#0a2010');
+      [['1  INVESTOR CENTRE','Shareholders visit, watch CEO videos, ask questions. Engagement data flows into Comms + Intelligence.','#22cc50'],
+       ['2  COMMUNICATIONS HUB','Targeted campaigns push right message to right shareholders. Smarter from Intelligence data. More return to Hub.','#f0c040'],
+       ['3  INTELLIGENCE HUB','Analytics show who\'s engaged, at risk, or growing. Feeds smarter targeting back to Comms. Demand prediction for raises.','#4a90e2'],
+       ['4  CAPITAL RAISE TOOLS','Engaged shareholders participate. Broker fees saved. Successful raise builds trust. Shareholders return to Hub.','#e05030']].forEach(function(r,i){
+        var cy=82+i*112;
+        s+=R(80,cy,800,98,'#040c06','#'+['0a2010','18160a','080e18','120806'][i],1,5);
+        s+=T(105,cy+32,r[0],13,r[2],'start','700','Courier New');
+        s+=T(105,cy+55,r[1],11,'#aaa','start','','Arial');
+        s+=T(868,cy+50,'→',22,'#'+['1a4020','302c08','0e1c30','241008'][i],'end','900','Arial Black');
+      });
+      s+=hr(534,'#0a2010');
+      s+=T(480,516,'One investment. Multiplying returns across all four areas.',13,'#f0c040','middle','700','Arial');
+      return s; }}
+]},
+
+// SCENE 8 — The Morning Of (EXTRA)
+{ n:'SCENE 08 ★', title:'THE MORNING OF', frames:[
+  { d:3800, cap:'"Emma told me what she\'s looking for. I have an answer for each one. Deliver Layer 1. Let her pull the threads."',
+    svg:function(){ var s=gbg('#0a0600','#040200');
+      s+=W(195,310,1.68,{ex:'neutral',outfit:'boxer',lbl:'YOU — CORNER'});
+      s+=R(500,55,390,420,'#060402','#141008',1,5);
+      s+=T(695,86,'MORNING OF — THE MANTRA','11','#6a4010','middle','700','Courier New');
+      s+=hr(100,'#1e1408',1);
+      ['Emma told me what she\'s looking for.','I have an answer for each focus area.','I deliver Layer 1. Let her pull threads.','I acknowledge the gap once. Move forward.','I answer the question she ASKED.','I listen more than I talk.'].forEach(function(ln,i){
+        s+=T(695,128+i*46,ln,13,i%2===0?'#f0c040':'#d0b060','middle',i%2===0?'700':'','Arial');
+        if(i<5) s+='<line x1="516" y1="'+(152+i*46)+'" x2="874" y2="'+(152+i*46)+'" stroke="#1e1408" stroke-width="0.7"/>';
+      });
+      s+=hr(416,'#1e1408',1);
+      s+=T(695,446,'Calm. Curious. Composed.','18','#f0c040','middle','900','Arial Black');
+      s+=T(695,478,'Like a boxer who\'s done the roadwork.','13','#6a4010','middle','','Arial');
+      return s; }},
+  { d:4200, cap:'Emma\'s 3 boxes: SaaS exposure ✓ Outbound experience ✓ Problem understanding ✓ — You pass all three. Go in calm.',
+    svg:function(){ var s=gbg('#0a0600','#040200');
+      s+=R(80,44,800,450,'#060402','#100e08',1.5,6);
+      s+=T(480,78,'EMMA\'S 3 BOXES','14','#6a4010','middle','700','Courier New');
+      s+=hr(92,'#1e1408');
+      [['SAAS EXPOSURE','✓','Understands recurring revenue, retention, land-and-expand.\nCan connect it to InvestorHub\'s flywheel.','#f0c040','#1e1800'],
+       ['OUTBOUND EXPERIENCE','✓','100% cold outreach PT business. Real rejection, real conversion.\nQuantifiable: 15-20 approaches/day, 60-70% close rate.','#30c060','#081808'],
+       ['PROBLEM UNDERSTANDING','✓','Depth that surprises. Delivered in layers not dumps.\nLayer 1 first. Let Emma pull the threads.','#4a90e2','#080e1e']].forEach(function(r,i){
+        var cy=108+i*126;
+        s+=R(100,cy,760,112,'#0a0806','#'+r[4].slice(1),1,5);
+        s+=T(135,cy+32,r[0],12,r[2],'start','700','Courier New');
+        s+=T(854,cy+32,r[1],32,r[2],'end','900','Arial Black');
+        s+=R(100,cy+46,760,1,'#1a1808',0,0,0);
+        r[3].split('\n').forEach(function(ln,li){ s+=T(135,cy+66+li*18,ln,11,'#888','start','','Arial'); });
+      });
+      s+=hr(478,'#1e1408');
+      s+=T(480,514,'You are prepared. Go in calm.',20,'#f0c040','middle','900','Arial Black');
+      return s; }}
+]}
+
+];
+
+// ─────────────────────────────────────────────────────────────────
+// VIDEO ENGINE
+// ─────────────────────────────────────────────────────────────────
+var sceneIdx = 0;
+var frameIdx = 0;
+var playing = true;
+var timer = null;
+var frameStart = 0;
+var frameTotal = 0;
+var progTimer = null;
+
+function totalFrames() {
+  var t = 0;
+  SCENES.forEach(function(sc){ sc.frames.forEach(function(fr){ t++; }); });
+  return t;
+}
+function globalFrameIndex() {
+  var t = 0;
+  for(var si=0; si<sceneIdx; si++) t += SCENES[si].frames.length;
+  return t + frameIdx;
+}
+
+function renderCurrent() {
+  var sc = SCENES[sceneIdx];
+  var fr = sc.frames[frameIdx];
+  document.getElementById('sc-root').innerHTML = fr.svg();
+  document.getElementById('cap-inner').textContent = fr.cap;
+}
+
+function showSceneCard(cb) {
+  var sc = SCENES[sceneIdx];
+  document.getElementById('sc-num').textContent = sc.n;
+  document.getElementById('sc-title').textContent = sc.title;
+  var card = document.getElementById('scene-card');
+  card.style.opacity = '1';
+  card.style.pointerEvents = 'none';
+  setTimeout(function(){
+    card.style.opacity = '0';
+    setTimeout(cb, 280);
+  }, 1100);
+}
+
+function flashCut(cb) {
+  var f = document.getElementById('flash');
+  f.style.opacity = '1';
+  setTimeout(function(){ f.style.opacity = '0'; setTimeout(cb, 80); }, 60);
+}
+
+function startProgTimer() {
+  if(progTimer) clearInterval(progTimer);
+  var fr = SCENES[sceneIdx].frames[frameIdx];
+  frameTotal = fr.d;
+  frameStart = Date.now();
+  progTimer = setInterval(updateProg, 40);
+}
+
+function updateProg() {
+  var gf = globalFrameIndex();
+  var tf = totalFrames();
+  var elapsed = Date.now() - frameStart;
+  var frac = Math.min(elapsed / frameTotal, 1);
+  var pct = ((gf + frac) / tf) * 100;
+  document.getElementById('prog-fill').style.width = pct + '%';
+}
+
+function advance() {
+  if (!playing) return;
+  var sc = SCENES[sceneIdx];
+  var fr = sc.frames[frameIdx];
+  clearTimeout(timer);
+  timer = setTimeout(function(){
+    nextFrame();
+  }, fr.d);
+  startProgTimer();
+}
+
+function nextFrame() {
+  var sc = SCENES[sceneIdx];
+  if (frameIdx < sc.frames.length - 1) {
+    flashCut(function(){
+      frameIdx++;
+      renderCurrent();
+      advance();
+    });
+  } else if (sceneIdx < SCENES.length - 1) {
+    flashCut(function(){
+      sceneIdx++;
+      frameIdx = 0;
+      updateSceneBtns();
+      showSceneCard(function(){
+        renderCurrent();
+        advance();
+      });
+    });
+  } else {
+    // End — stop
+    playing = false;
+    document.getElementById('pp').textContent = '▶';
+    if(progTimer) clearInterval(progTimer);
+    document.getElementById('prog-fill').style.width = '100%';
+  }
+}
+
+function prevFrame() {
+  clearTimeout(timer);
+  if(progTimer) clearInterval(progTimer);
+  if (frameIdx > 0) {
+    frameIdx--;
+    flashCut(function(){ renderCurrent(); if(playing) advance(); });
+  } else if (sceneIdx > 0) {
+    sceneIdx--;
+    frameIdx = SCENES[sceneIdx].frames.length - 1;
+    updateSceneBtns();
+    flashCut(function(){ renderCurrent(); if(playing) advance(); });
+  }
+}
+
+function gotoScene(idx) {
+  clearTimeout(timer);
+  if(progTimer) clearInterval(progTimer);
+  sceneIdx = idx; frameIdx = 0;
+  updateSceneBtns();
+  flashCut(function(){
+    showSceneCard(function(){
+      renderCurrent();
+      if(playing) advance();
+    });
+  });
+}
+
+function togglePlay() {
+  playing = !playing;
+  document.getElementById('pp').textContent = playing ? '⏸' : '▶';
+  if(playing) { advance(); }
+  else { clearTimeout(timer); if(progTimer) clearInterval(progTimer); }
+}
+
+function clickStage() { togglePlay(); }
+
+function seekProg(e) {
+  var rect = document.getElementById('progress').getBoundingClientRect();
+  var pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  var tf = totalFrames();
+  var target = Math.floor(pct * tf);
+  var acc = 0;
+  for(var si=0; si<SCENES.length; si++){
+    if(acc + SCENES[si].frames.length > target){
+      sceneIdx = si; frameIdx = target - acc;
+      clearTimeout(timer); if(progTimer) clearInterval(progTimer);
+      updateSceneBtns();
+      renderCurrent();
+      if(playing) advance();
+      return;
+    }
+    acc += SCENES[si].frames.length;
+  }
+}
+
+function updateSceneBtns() {
+  document.querySelectorAll('.sb').forEach(function(b,i){
+    b.classList.toggle('active', i === sceneIdx);
+  });
+}
+
+// Build controls
+function buildControls() {
+  var bot = document.getElementById('bot');
+  SCENES.forEach(function(sc, i){
+    var b = document.createElement('button');
+    b.className = 'sb' + (i===0?' active':'');
+    b.textContent = sc.n;
+    b.onclick = function(e){ e.stopPropagation(); gotoScene(i); };
+    bot.appendChild(b);
+  });
+}
+
+// Resize stage to fill container maintaining 16:9
+function resizeStage() {
+  var wrap = document.getElementById('stage-wrap');
+  var ww = wrap.clientWidth, wh = wrap.clientHeight;
+  var ar = 16/9;
+  var sw, sh;
+  if (ww/wh >= ar) { sh = wh; sw = sh * ar; }
+  else { sw = ww; sh = sw / ar; }
+  var stage = document.getElementById('stage');
+  stage.style.width = sw + 'px';
+  stage.style.height = sh + 'px';
+}
+
+window.addEventListener('resize', resizeStage);
+window.addEventListener('keydown', function(e){
+  if(e.key === ' ') { e.preventDefault(); togglePlay(); }
+  if(e.key === 'ArrowRight') nextFrame();
+  if(e.key === 'ArrowLeft') prevFrame();
+});
+
+// Init
+buildControls();
+resizeStage();
+renderCurrent();
+showSceneCard(function(){ advance(); });
+</script>
+</body>
+</html>
